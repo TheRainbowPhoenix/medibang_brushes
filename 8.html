@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Advanced BrushScript (Lua) Interpreter</title>
+    <!-- Load Fengari (Lua VM for JS) -->
+    <script src="https://github.com/fengari-lua/fengari-web/releases/download/v0.1.4/fengari-web.js" type="text/javascript"></script>
+    <style>
+        :root { --bg: #1e1e1e; --panel: #2d2d2d; --accent: #007acc; --text: #d4d4d4; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; gap: 20px; padding: 20px; background: var(--bg); color: var(--text); height: 100vh; box-sizing: border-box; margin: 0; }
+        .column { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        h3 { margin: 0 0 10px 0; color: #fff; }
+        textarea { flex: 1; background: var(--panel); color: #9cdcfe; border: 1px solid #3e3e3e; font-family: 'Consolas', 'Monaco', monospace; padding: 15px; resize: none; border-radius: 4px; font-size: 13px; line-height: 1.4; }
+        canvas { background: #ffffff; border-radius: 4px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); align-self: center; background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px; }
+        .controls { background: var(--panel); padding: 15px; border-radius: 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; overflow-y: auto; max-height: 50vh; }
+        .control-group { grid-column: span 2; }
+        label { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #aaa; }
+        input[type="range"] { width: 60%; }
+        button { grid-column: span 2; padding: 12px; cursor: pointer; background: var(--accent); color: white; border: none; font-weight: 600; border-radius: 4px; transition: background 0.2s; }
+        button:hover { background: #0062a3; }
+        .error-log { color: #f48771; font-family: monospace; font-size: 12px; height: 100px; overflow-y: auto; background: #252526; padding: 10px; border: 1px solid #3e3e3e; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="column">
+    <h3>Lua BrushScript Source</h3>
+    <textarea id="luaCode" spellcheck="false">
+-- FILL WITH BORDER (Script 6)
+-- Uses table storage, last(), bs_reset(), and bs_preview()
+
+--bs_setmode(1)
+
+firstDraw = true
+pos = {}
+
+function param1()
+  n = "Fill Color: Foreground"
+  if bs_lang() == "ja" then
+    n = "塗り色: 前景色"
+  end
+  return n, 0, 1, 0
+end
+
+function main(x, y, p)
+
+  local w = bs_width()
+  if not firstDraw then
+    if bs_distance(x - lastX, y - lastY) < w / 50 then
+      return 0
+    end
+  end
+  firstDraw = false
+
+  local r, g, b = bs_fore()
+  if bs_param1() == 1 then
+    r,g,b = bs_bg()
+  end
+  local o = bs_opaque() * 255
+
+  table.insert(pos, {x=x, y=y, o=o, w=w});
+
+  bs_ellipse(x, y, w, w, 0, r, g, b, o)
+
+  lastX = x
+  lastY = y
+  return 1
+end
+
+function last(x, y, p)
+  bs_reset() -- Clears buffers before fill
+  local o = bs_opaque() * 255 
+
+  local br, bg, bb = bs_bg()
+  local r, g, b = bs_fore()
+
+  -- Reconstruct path for polygon fill
+  for k, v in ipairs(pos) do
+    bs_polygon(v.x, v.y)
+  end
+
+  -- Override colors if in preview mode
+  if bs_preview() then
+    r, g, b = 0, 0, 0 
+    br, bg, bb = 85, 156, 209
+  end
+
+  if bs_param1() == 1 then
+    br, r, bg, g, bb, b = r, br, g, bg, b, bb
+  end
+
+  -- Fill the core
+  bs_fill(br, bg, bb, o)
+
+  -- Draw the outline/border circles
+  for k, v in ipairs(pos) do
+    bs_ellipse(v.x, v.y, v.w, v.w, 0, r, g, b, v.o)    
+  end
+end
+
+function default_size()
+  return 50, 1
+end
+    </textarea>
+    <div id="errorLog" class="error-log"></div>
+    <button onclick="runPreview()">▶ Update Preview</button>
+</div>
+
+<div class="column">
+    <h3>Brush Preview</h3>
+    <canvas id="previewCanvas" width="500" height="500"></canvas>
+    <div class="controls">
+        <label>Brush Size <span id="valSize">30</span></label>
+        <div class="control-group"><input type="range" id="sizeSlider" min="1" max="400" value="50" oninput="runPreview()"></div>
+        
+        <label id="lblP1">Param 1 <span id="valP1">0</span></label>
+        <div class="control-group"><input type="range" id="p1Slider" min="0" max="1" step="1" value="0" oninput="runPreview()"></div>
+        
+        <label id="lblP2">Param 2 <span id="valP2">0</span></label>
+        <div class="control-group"><input type="range" id="p2Slider" min="0" max="100" value="0" oninput="runPreview()"></div>
+
+        <label id="lblP3">Param 3 <span id="valP3">0</span></label>
+        <div class="control-group"><input type="range" id="p3Slider" min="0" max="100" value="0" oninput="runPreview()"></div>
+        
+        <label id="lblP4">Param 4 <span id="valP4">0</span></label>
+        <div class="control-group"><input type="range" id="p4Slider" min="0" max="100" value="0" oninput="runPreview()"></div>
+
+        <label id="lblP5">Param 5 <span id="valP5">0</span></label>
+        <div class="control-group"><input type="range" id="p5Slider" min="0" max="100" value="0" oninput="runPreview()"></div>
+    </div>
+</div>
+
+<script>
+const lua = fengari.lua;
+const lauxlib = fengari.lauxlib;
+const lualib = fengari.lualib;
+let L; 
+
+const canvas = document.getElementById('previewCanvas');
+const ctx = canvas.getContext('2d');
+const errorLog = document.getElementById('errorLog');
+
+// --- ENGINE STATE ---
+const BS_STATE = {
+    bezierBuffer: [], 
+    polyBuffer: [],
+    mode: 0,
+    width: 30,
+    foreColor: [0, 0, 0], // Black Foreground
+    bgColor: [255, 255, 255], // White Background
+    currDir: [1, 0],
+    currTime: 0
+};
+
+// --- API IMPLEMENTATION ---
+
+// 1. Params
+function bs_param1() { return parseFloat(document.getElementById('p1Slider').value); }
+function bs_param2() { return parseFloat(document.getElementById('p2Slider').value); }
+function bs_param3() { return parseFloat(document.getElementById('p3Slider').value); }
+function bs_param4() { return parseFloat(document.getElementById('p4Slider').value); }
+function bs_param5() { return parseFloat(document.getElementById('p5Slider').value); }
+function bs_param6() { return 0; }
+function bs_param7() { return 0; }
+function bs_param8() { return 0; }
+function bs_param9() { return 0; }
+function bs_param10() { return 0; }
+
+// 2. Environment
+function bs_setmode(m) { BS_STATE.mode = m; }
+function bs_reset() { BS_STATE.polyBuffer = []; BS_STATE.bezierBuffer = []; } // NEW: Clears buffers
+function bs_preview() { return 1; } // We are always in preview mode here
+function bs_lang() { return "en"; }
+function bs_canvas_width() { return canvas.width; }
+function bs_canvas_height() { return canvas.height; }
+function bs_canvas_dpi() { return 72; }
+function bs_canvas_angle() { return 0; }
+
+// 3. Brush Properties
+function bs_width() { return BS_STATE.width; }
+function bs_width_max() { return BS_STATE.width; } 
+function bs_width_min() { return 1; }
+function bs_opaque() { return 1.0; } 
+function bs_opacity() { return 1.0; } 
+function bs_distance(dx, dy) { return Math.hypot(dx, dy); }
+function bs_grand(a, b) { return a + Math.random() * (b || 0); }
+function bs_atan(y, x) { return Math.atan2(y, x); }
+function bs_rotate(x, y, rad) {
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    return [x * cos - y * sin, x * sin + y * cos];
+}
+
+function bs_ms() { return BS_STATE.currTime; }
+function bs_count() { return 0; } 
+
+// 4. Base & Colors
+function bs_base() { return [-1, -1]; }
+function bs_fore() { return BS_STATE.foreColor; }
+function bs_bg() { return BS_STATE.bgColor; }
+function bs_forebg(t) {
+    const f = BS_STATE.foreColor;
+    if (t < 1.0) return [f[0]*t, f[1]*t, f[2]*t]; 
+    return f;
+}
+
+// 5. Pixels
+function bs_pixel_get(x, y) { 
+    try {
+        const p = ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+        return [p[0], p[1], p[2]];
+    } catch(e) {
+        return [255, 255, 255];
+    }
+}
+function bs_pixel_get_alpha(x, y) { return 255; }
+function bs_pixel_set(x, y, r, g, b, a) {
+    ctx.fillStyle = `rgba(${r},${g},${b},${a/255})`;
+    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+}
+
+// 6. Immediate Drawing
+function bs_ellipse(x, y, w, h, rot, r, g, b, a) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.translate(x, y);
+    ctx.rotate(rot); 
+    ctx.ellipse(0, 0, w, h, 0, 0, 2 * Math.PI); 
+    ctx.fillStyle = `rgba(${r},${g},${b},${a/255})`;
+    ctx.fill();
+    ctx.restore();
+}
+
+function bs_rect(x, y, w, h, r, g, b, a) {
+    ctx.fillStyle = `rgba(${r},${g},${b},${a/255})`;
+    ctx.fillRect(x, y, w, h);
+}
+
+function bs_air(x, y, size, hardness, r, g, b, a) {
+    if (size <= 0) return;
+    let radius = size / 2;
+    if (radius < 1) radius = 1;
+    try {
+        const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        let colorStart = `rgba(${r},${g},${b},${a/255})`;
+        let colorEnd = `rgba(${r},${g},${b},0)`;
+        gradient.addColorStop(0, colorStart);
+        gradient.addColorStop(1, colorEnd);
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        ctx.fill();
+    } catch(e) {
+        bs_ellipse(x, y, radius, radius, 0, r, g, b, a);
+    }
+}
+
+// 7. Geometry
+function bs_dir() { return BS_STATE.currDir; }
+function bs_normal() { return [-BS_STATE.currDir[1], BS_STATE.currDir[0]]; }
+
+// 8. Polygon Engine
+function bs_polygon(x, y) { BS_STATE.polyBuffer.push({x, y}); }
+function bs_polygon_move(dx, dy) { BS_STATE.polyBuffer.forEach(p => { p.x += dx; p.y += dy; }); }
+function bs_polygon_move_center(x, y) { bs_polygon_move(x, y); }
+function bs_polygon_rotate(rad) { 
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    BS_STATE.polyBuffer.forEach(p => { let tx = p.x; p.x = tx*cos - p.y*sin; p.y = tx*sin + p.y*cos; });
+}
+function bs_polygon_mul(w, h) { BS_STATE.polyBuffer.forEach(p => { p.x *= w; p.y *= h; }); }
+function bs_polygon_region(x, y, w, h) { }
+function bs_polygon_clear() { BS_STATE.polyBuffer = []; }
+
+// 9. Bezier Engine
+function bs_bezier_begin(x, y) { BS_STATE.bezierBuffer = [{type: 'M', pts: [x, y]}]; }
+function bs_bezier_m(x, y) { BS_STATE.bezierBuffer.push({type: 'M', pts: [x, y]}); }
+function bs_bezier_c(x1, y1, x2, y2, x3, y3) { BS_STATE.bezierBuffer.push({type: 'C', pts: [x1, y1, x2, y2, x3, y3]}); }
+function bs_bezier_v(x, y) { BS_STATE.bezierBuffer.push({type: 'L', pts: [x, y]}); } 
+function bs_bezier_y(x, y) { BS_STATE.bezierBuffer.push({type: 'L', pts: [x, y]}); } 
+function bs_bezier_l(x, y) { BS_STATE.bezierBuffer.push({type: 'L', pts: [x, y]}); } 
+function bs_bezier_move(dx, dy) { BS_STATE.bezierBuffer.forEach(cmd => { for(let i=0; i<cmd.pts.length; i+=2) { cmd.pts[i] += dx; cmd.pts[i+1] += dy; } }); }
+function bs_bezier_move_center(x, y) { bs_bezier_move(x, y); }
+function bs_bezier_rotate(rad) { const cos = Math.cos(rad), sin = Math.sin(rad); BS_STATE.bezierBuffer.forEach(cmd => { for(let i=0; i<cmd.pts.length; i+=2) { let x = cmd.pts[i], y = cmd.pts[i+1]; cmd.pts[i] = x * cos - y * sin; cmd.pts[i+1] = x * sin + y * cos; } }); }
+function bs_bezier_mul(sx, sy) { BS_STATE.bezierBuffer.forEach(cmd => { for(let i=0; i<cmd.pts.length; i+=2) { cmd.pts[i] *= sx; cmd.pts[i+1] *= sy; } }); }
+function bs_bezier_region() {}
+function bs_bezier_clear() { BS_STATE.bezierBuffer = []; }
+
+// 10. Rasterize
+function bs_fill(r, g, b, a) {
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${a/255})`;
+    if (BS_STATE.bezierBuffer.length > 0) {
+        ctx.beginPath();
+        BS_STATE.bezierBuffer.forEach(cmd => {
+            if(cmd.type === 'M') ctx.moveTo(cmd.pts[0], cmd.pts[1]);
+            else if(cmd.type === 'L') ctx.lineTo(cmd.pts[0], cmd.pts[1]);
+            else if(cmd.type === 'C') ctx.bezierCurveTo(cmd.pts[0], cmd.pts[1], cmd.pts[2], cmd.pts[3], cmd.pts[4], cmd.pts[5]);
+        });
+        ctx.fill();
+        BS_STATE.bezierBuffer = [];
+    }
+    if (BS_STATE.polyBuffer.length > 0) {
+        ctx.beginPath();
+        ctx.moveTo(BS_STATE.polyBuffer[0].x, BS_STATE.polyBuffer[0].y);
+        for (let i = 1; i < BS_STATE.polyBuffer.length; i++) {
+            ctx.lineTo(BS_STATE.polyBuffer[i].x, BS_STATE.polyBuffer[i].y);
+        }
+        ctx.fill();
+        BS_STATE.polyBuffer = [];
+    }
+}
+
+// --- HELPER: LUA BINDING ---
+function registerFunc(L, name, jsFunc) {
+    lua.lua_pushjsfunction(L, function(l) {
+        let args = [];
+        let top = lua.lua_gettop(l);
+        for(let i=1; i<=top; i++) {
+            if(lua.lua_isnumber(l, i)) args.push(lua.lua_tonumber(l, i));
+            else if(lua.lua_isstring(l, i)) args.push(lua.lua_tojsstring(l, i));
+        }
+        let ret = jsFunc.apply(null, args);
+        if (Array.isArray(ret)) { ret.forEach(v => lua.lua_pushnumber(l, v)); return ret.length; }
+        if (typeof ret === 'number') { lua.lua_pushnumber(l, ret); return 1; }
+        if (typeof ret === 'string') { lua.lua_pushstring(l, ret); return 1; }
+        return 0;
+    });
+    lua.lua_setglobal(L, name);
+}
+
+// --- HELPER: UPDATE LABELS FROM LUA ---
+function updateLabels() {
+    for(let i=1; i<=10; i++) {
+        lua.lua_getglobal(L, "param" + i);
+        if (lua.lua_isfunction(L, -1)) {
+            if (lua.lua_pcall(L, 0, 4, 0) === 0) {
+                let name = lua.lua_tojsstring(L, -4);
+                if (name) {
+                    let lbl = document.getElementById(`lblP${i}`);
+                    if (lbl) lbl.childNodes[0].textContent = name + " ";
+                }
+                lua.lua_pop(L, 4); 
+            } else {
+                lua.lua_pop(L, 1); 
+            }
+        } else {
+            lua.lua_pop(L, 1); 
+        }
+    }
+}
+
+function initLua() {
+    L = lauxlib.luaL_newstate();
+    lualib.luaL_openlibs(L);
+    
+    const API = [
+        ['bs_param1', bs_param1], ['bs_param2', bs_param2], ['bs_param3', bs_param3],
+        ['bs_param4', bs_param4], ['bs_param5', bs_param5], ['bs_param6', bs_param6],
+        ['bs_param7', bs_param7], ['bs_param8', bs_param8], ['bs_param9', bs_param9],
+        ['bs_param10', bs_param10], ['bs_setmode', bs_setmode], ['bs_reset', bs_reset], ['bs_preview', bs_preview],
+        ['bs_lang', bs_lang], ['bs_canvas_width', bs_canvas_width], ['bs_canvas_height', bs_canvas_height],
+        ['bs_canvas_dpi', bs_canvas_dpi], ['bs_canvas_angle', bs_canvas_angle],
+        ['bs_width', bs_width], ['bs_width_max', bs_width_max], ['bs_width_min', bs_width_min],
+        ['bs_opaque', bs_opaque], ['bs_opacity', bs_opacity], 
+        ['bs_distance', bs_distance], ['bs_grand', bs_grand],
+        ['bs_atan', bs_atan], ['bs_rotate', bs_rotate], ['bs_ms', bs_ms], ['bs_count', bs_count],
+        ['bs_base', bs_base], ['bs_fore', bs_fore], ['bs_bg', bs_bg], ['bs_forebg', bs_forebg],
+        ['bs_pixel_get', bs_pixel_get], ['bs_pixel_get_alpha', bs_pixel_get_alpha],
+        ['bs_pixel_set', bs_pixel_set], ['bs_rect', bs_rect], ['bs_ellipse', bs_ellipse],
+        ['bs_air', bs_air], ['bs_dir', bs_dir], ['bs_normal', bs_normal],
+        ['bs_polygon', bs_polygon], ['bs_polygon_move', bs_polygon_move],
+        ['bs_polygon_move_center', bs_polygon_move_center], ['bs_polygon_rotate', bs_polygon_rotate],
+        ['bs_polygon_mul', bs_polygon_mul], ['bs_polygon_region', bs_polygon_region],
+        ['bs_polygon_clear', bs_polygon_clear],
+        ['bs_bezier_begin', bs_bezier_begin], ['bs_bezier_m', bs_bezier_m],
+        ['bs_bezier_c', bs_bezier_c], ['bs_bezier_v', bs_bezier_v], ['bs_bezier_y', bs_bezier_y],
+        ['bs_bezier_l', bs_bezier_l], ['bs_bezier_move', bs_bezier_move],
+        ['bs_bezier_move_center', bs_bezier_move_center], ['bs_bezier_rotate', bs_bezier_rotate],
+        ['bs_bezier_mul', bs_bezier_mul], ['bs_bezier_region', bs_bezier_region],
+        ['bs_bezier_clear', bs_bezier_clear], ['bs_fill', bs_fill]
+    ];
+    
+    API.forEach(item => registerFunc(L, item[0], item[1]));
+}
+
+function runPreview() {
+    document.getElementById('valSize').innerText = document.getElementById('sizeSlider').value;
+    for(let i=1; i<=10; i++) {
+        let slider = document.getElementById(`p${i}Slider`);
+        let valSpan = document.getElementById(`valP${i}`);
+        if(slider && valSpan) valSpan.innerText = slider.value;
+    }
+    
+    errorLog.style.display = 'none';
+    errorLog.innerText = "";
+    
+    BS_STATE.width = parseFloat(document.getElementById('sizeSlider').value);
+    initLua();
+    
+    let code = document.getElementById('luaCode').value;
+    let enc = new TextEncoder();
+    
+    let result = lauxlib.luaL_dostring(L, enc.encode(code));
+    if (result !== 0) {
+        let err = lua.lua_tojsstring(L, -1);
+        errorLog.style.display = 'block';
+        errorLog.innerText = "Lua Syntax Error: " + err;
+        return;
+    }
+
+    updateLabels();
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    BS_STATE.bezierBuffer = [];
+    BS_STATE.polyBuffer = [];
+
+    // Simulate Stroke
+    const points = [];
+    for(let x = 50; x < 450; x += 1.5) {
+        let y = 250 + Math.sin(x * 0.02) * 100;
+        let p = (Math.sin(x * 0.01) + 1) / 2; 
+        points.push({x, y, p});
+    }
+
+    BS_STATE.currTime = 0;
+
+    for(let i=0; i<points.length; i++) {
+        let pt = points[i];
+        
+        if (i < points.length - 1) {
+            let dx = points[i+1].x - pt.x;
+            let dy = points[i+1].y - pt.y;
+            let len = Math.hypot(dx, dy);
+            if(len > 0) BS_STATE.currDir = [dx/len, dy/len];
+        }
+
+        BS_STATE.currTime += 5; 
+
+        lua.lua_getglobal(L, "main");
+        lua.lua_pushnumber(L, pt.x);
+        lua.lua_pushnumber(L, pt.y);
+        lua.lua_pushnumber(L, pt.p); 
+
+        if (lua.lua_pcall(L, 3, 1, 0) !== 0) {
+            let err = lua.lua_tojsstring(L, -1);
+            errorLog.style.display = 'block';
+            errorLog.innerText = "Runtime Error: " + err;
+            break;
+        }
+        lua.lua_pop(L, 1);
+    }
+
+    // Call 'last' if exists
+    lua.lua_getglobal(L, "last");
+    if (lua.lua_isfunction(L, -1)) {
+        let lastPt = points[points.length - 1];
+        lua.lua_pushnumber(L, lastPt.x);
+        lua.lua_pushnumber(L, lastPt.y);
+        lua.lua_pushnumber(L, lastPt.p);
+        
+        if (lua.lua_pcall(L, 3, 1, 0) !== 0) {
+            let err = lua.lua_tojsstring(L, -1);
+            errorLog.style.display = 'block';
+            errorLog.innerText = "Runtime Error (last): " + err;
+        }
+    } else {
+        lua.lua_pop(L, 1); 
+    }
+}
+
+window.onload = runPreview;
+</script>
+</body>
+</html>
